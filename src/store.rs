@@ -13,6 +13,7 @@ fn s<E: Display>(e: E) -> String {
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%SZ','now')";
 const MAX_TURNS: i64 = 500;
+const MAX_CALLS: i64 = 2000;
 
 pub struct Store {
     conn: Connection,
@@ -73,6 +74,33 @@ fn turn_row(r: &Row) -> rusqlite::Result<Value> {
     }))
 }
 
+fn call_row(r: &Row) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "id": r.get::<_, i64>(0)?,
+        "ts": r.get::<_, String>(1)?,
+        "tool": r.get::<_, String>(2)?,
+        "args": r.get::<_, String>(3)?,
+        "ok": r.get::<_, i64>(4)? == 1,
+        "ms": r.get::<_, i64>(5)?,
+        "output": r.get::<_, String>(6)?,
+    }))
+}
+
+fn job_row(r: &Row) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "id": r.get::<_, i64>(0)?,
+        "name": r.get::<_, String>(1)?,
+        "command": r.get::<_, String>(2)?,
+        "cwd": r.get::<_, String>(3)?,
+        "log": r.get::<_, String>(4)?,
+        "started": r.get::<_, i64>(5)?,
+        "pid": r.get::<_, Option<i64>>(6)?,
+        "state": r.get::<_, String>(7)?,
+        "exit": r.get::<_, String>(8)?,
+        "finished": r.get::<_, Option<i64>>(9)?,
+    }))
+}
+
 impl Store {
     pub fn open(path: &Path) -> R<Store> {
         if let Some(p) = path.parent() {
@@ -109,7 +137,27 @@ impl Store {
                 status TEXT NOT NULL DEFAULT 'todo',
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT ({NOW}),
-                updated_at TEXT NOT NULL DEFAULT ({NOW}));"
+                updated_at TEXT NOT NULL DEFAULT ({NOW}));
+             CREATE TABLE IF NOT EXISTS tool_calls(
+                id INTEGER PRIMARY KEY,
+                ts TEXT NOT NULL DEFAULT ({NOW}),
+                tool TEXT NOT NULL,
+                args TEXT NOT NULL,
+                ok INTEGER NOT NULL,
+                ms INTEGER NOT NULL,
+                output TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS tool_calls_tool ON tool_calls(tool, id);
+             CREATE TABLE IF NOT EXISTS jobs(
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                command TEXT NOT NULL,
+                cwd TEXT NOT NULL,
+                log TEXT NOT NULL DEFAULT '',
+                started INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)),
+                pid INTEGER,
+                state TEXT NOT NULL DEFAULT 'starting',
+                exit TEXT NOT NULL DEFAULT '',
+                finished INTEGER);"
         ))
         .map_err(s)?;
         Ok(Store { conn })
@@ -247,24 +295,6 @@ impl Store {
         Ok(json!({"count": turns.len(), "turns": turns}))
     }
 
-    pub fn chat_search(&self, query: &str, limit: i64) -> R<Value> {
-        let esc = query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-        let mut st = self
-            .conn
-            .prepare(
-                "SELECT session,role,content,ts FROM turns
-                 WHERE content LIKE '%' || ?1 || '%' ESCAPE '\\' ORDER BY id DESC LIMIT ?2",
-            )
-            .map_err(s)?;
-        let rows = st.query_map(params![esc, limit.clamp(1, 50)], turn_row).map_err(s)?;
-        let mut turns = rows.collect::<Result<Vec<_>, _>>().map_err(s)?;
-        for t in turns.iter_mut() {
-            let c = t["content"].as_str().unwrap_or("").to_string();
-            t["content"] = Value::String(clip(c, 400));
-        }
-        Ok(json!({"count": turns.len(), "turns": turns}))
-    }
-
     pub fn session_save(&self, session: &str, summary: &str) -> R<Value> {
         if summary.is_empty() || summary.len() > 50_000 {
             return Err("summary must be 1-50000 bytes".into());
@@ -327,6 +357,138 @@ impl Store {
             return Err(format!("no task with id {id}"));
         }
         Ok(json!({"task_updated": id}))
+    }
+
+    // ---------- tool-call audit log ----------
+
+    pub fn call_log(&self, tool: &str, args: &str, ok: bool, ms: i64, output: &str) -> R<()> {
+        self.conn
+            .execute(
+                "INSERT INTO tool_calls(tool,args,ok,ms,output) VALUES(?1,?2,?3,?4,?5)",
+                params![tool, clip(args.to_string(), 300), ok as i64, ms, clip(output.to_string(), 500)],
+            )
+            .map_err(s)?;
+        self.conn
+            .execute(
+                "DELETE FROM tool_calls WHERE id <= (SELECT id FROM tool_calls ORDER BY id DESC LIMIT 1 OFFSET ?1)",
+                [MAX_CALLS],
+            )
+            .map_err(s)?;
+        Ok(())
+    }
+
+    pub fn calls_recent(&self, tool: &str, errors_only: bool, limit: i64) -> R<Value> {
+        let mut st = self
+            .conn
+            .prepare(
+                "SELECT id,ts,tool,args,ok,ms,output FROM tool_calls
+                 WHERE (?1='' OR tool=?1) AND (?2=0 OR ok=0)
+                 ORDER BY id DESC LIMIT ?3",
+            )
+            .map_err(s)?;
+        let rows = st
+            .query_map(params![tool, errors_only as i64, limit.clamp(1, 200)], call_row)
+            .map_err(s)?;
+        let calls = rows.collect::<Result<Vec<_>, _>>().map_err(s)?;
+
+        let mut st = self
+            .conn
+            .prepare(
+                "SELECT tool, COUNT(*), SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END), CAST(AVG(ms) AS INTEGER)
+                 FROM tool_calls GROUP BY tool ORDER BY COUNT(*) DESC",
+            )
+            .map_err(s)?;
+        let by_tool = st
+            .query_map([], |r| {
+                Ok(json!({
+                    "tool": r.get::<_, String>(0)?,
+                    "calls": r.get::<_, i64>(1)?,
+                    "errors": r.get::<_, i64>(2)?,
+                    "avg_ms": r.get::<_, i64>(3)?,
+                }))
+            })
+            .map_err(s)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(s)?;
+        Ok(json!({"count": calls.len(), "by_tool": by_tool, "calls": calls}))
+    }
+
+    // ---------- background jobs (persisted, so they survive restarts) ----------
+
+    pub fn job_insert(&self, name: &str, command: &str, cwd: &str) -> R<i64> {
+        self.conn
+            .execute("INSERT INTO jobs(name,command,cwd) VALUES(?1,?2,?3)", params![name, command, cwd])
+            .map_err(s)?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn job_attach(&self, id: i64, log: &str, pid: i64) -> R<()> {
+        self.conn
+            .execute(
+                "UPDATE jobs SET log=?2, pid=?3, state='running' WHERE id=?1",
+                params![id, log, pid],
+            )
+            .map_err(s)?;
+        Ok(())
+    }
+
+    pub fn job_finish(&self, id: i64, state: &str, exit: &str) -> R<()> {
+        self.conn
+            .execute(
+                "UPDATE jobs SET state=?2, exit=?3, finished=CAST(strftime('%s','now') AS INTEGER)
+                 WHERE id=?1 AND state IN ('starting','running')",
+                params![id, state, exit],
+            )
+            .map_err(s)?;
+        Ok(())
+    }
+
+    pub fn job_get(&self, id: i64) -> R<Value> {
+        self.conn
+            .query_row(
+                "SELECT id,name,command,cwd,log,started,pid,state,exit,finished FROM jobs WHERE id=?1",
+                [id],
+                job_row,
+            )
+            .optional()
+            .map_err(s)?
+            .ok_or_else(|| format!("No job #{id}"))
+    }
+
+    pub fn jobs_list(&self, include_finished: bool, limit: i64) -> R<Vec<Value>> {
+        let mut st = self
+            .conn
+            .prepare(
+                "SELECT id,name,command,cwd,log,started,pid,state,exit,finished FROM jobs
+                 WHERE ?1=1 OR state IN ('starting','running') ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(s)?;
+        let rows = st
+            .query_map(params![include_finished as i64, limit.clamp(1, 200)], job_row)
+            .map_err(s)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(s)
+    }
+
+    // ---------- live dashboard ----------
+
+    pub fn dashboard(&self) -> R<Value> {
+        let calls = self.calls_recent("", false, 50)?;
+        let jobs = self.jobs_list(true, 50)?;
+        let count = |t: &str| -> R<i64> {
+            self.conn
+                .query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))
+                .map_err(s)
+        };
+        Ok(json!({
+            "calls": calls,
+            "jobs": jobs,
+            "totals": {
+                "tool_calls": count("tool_calls")?,
+                "memories": count("memories")?,
+                "tasks": count("tasks")?,
+                "turns": count("turns")?,
+            },
+        }))
     }
 
     // ---------- bootstrap ----------

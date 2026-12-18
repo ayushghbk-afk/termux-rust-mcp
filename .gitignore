@@ -1,10 +1,2 @@
 /target
 .env
-target/
-*.log
-*.bin
-*.mp4
-*.zip
-__pycache__/
-node_modules/
-.env
