@@ -7,3 +7,4 @@ scratch*/
 *.log
 *.mp4
 *.wav
+!assets/video/*.mp4

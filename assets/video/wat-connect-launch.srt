@@ -1,0 +1,28 @@
+1
+00:00:00,400 --> 00:00:09,678
+Hi, I'm Nova! AI is getting powerful, but connecting it to the apps we use is still complicated.
+
+2
+00:00:09,678 --> 00:00:14,372
+What if everything could work together through one connection?
+
+3
+00:00:14,372 --> 00:00:22,714
+Meet WAT Connect. An open-source MCP server, by We Are Tired.
+
+4
+00:00:22,714 --> 00:00:35,400
+Your AI agent connects once, finds 33 built-in tools, and calls them. Shell, files, jobs, memory and tasks.
+
+5
+00:00:35,400 --> 00:00:42,230
+Add plugins to reach the services you use. You stay in control.
+
+6
+00:00:42,230 --> 00:00:48,508
+It is free, self-hosted, and licensed AGPL-3.0.
+
+7
+00:00:48,508 --> 00:00:56,442
+We don't just want AI to answer questions. We want to connect it to the world around us.
+

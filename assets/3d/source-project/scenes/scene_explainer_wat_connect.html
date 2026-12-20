@@ -1,0 +1,123 @@
+<!doctype html><meta charset="utf-8">
+<title>scene_explainer_wat_connect</title>
+<!-- SCENE : WAT Connect launch, 9:16. Nova (char_nova_host) hosts; the camera descends through 6 stages:
+     0 problem (isolated windows) 1 idea (hub + connections) 2 reveal (logo hub) 3 architecture (agent > WAT Connect > tools > system)
+     4 open source (branch graph + AGPL) 5 final brand reveal.
+     MODELS: char_nova_host, prop_wat_hub_core x3, prop_wat_app_window x6, ui_label_pill
+     INPUT : projects/wat_connect/cues.js + voice.wav.  Only tools verified in the smoke test are named (exec, memory_save, job_start, tools/list).
+     CAPTIONS: ?subs=1 shows them; the .srt ships separately. -->
+<style>html,body{margin:0;height:100%;background:#0B1020;overflow:hidden}canvas{display:block}
+#t{position:absolute;left:5vw;right:5vw;top:10.5vh;text-align:center;color:#F4F5FA;font-family:'Space Grotesk','Inter',sans-serif;font-weight:800;text-shadow:0 2px 10px #000}
+#t .a{font-size:4.4vh;letter-spacing:.25vh}#t .b{font-size:2.1vh;color:#26D6A6;margin-top:1vh;letter-spacing:.2vh}#t .c{font-size:1.9vh;color:#8B83FF;margin-top:1vh;letter-spacing:.3vh}
+#c{position:absolute;bottom:4vh;left:30vw;right:4vw;text-align:center;color:#fff;font-family:sans-serif;font-weight:700;font-size:2.2vh;text-shadow:0 2px 8px #000}#c span{background:#000a;border-radius:8px;padding:2px 8px}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.min.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+<div id="t"></div><div id="c"></div>
+<script type="module">
+import {THREE,createStage,installTimeline,ease,keys,rng,audio} from '../lib/stage.js';
+import * as NOVA from '../models/characters/char_nova_host.js';
+import * as HUB from '../models/props/prop_wat_hub_core.js';
+import * as WIN from '../models/props/prop_wat_app_window.js';
+import * as LABEL from '../models/ui/ui_label_pill.js';
+import {CUES,DURATION} from '../projects/wat_connect/cues.js';
+
+const SUBS=new URLSearchParams(location.search).has('subs');
+const stage=createStage({background:0x0B1020,envIntensity:0.5,bloom:null}),{scene,camera}=stage;
+scene.add(camera);
+const Y=i=>-i*9, V=0x8B83FF, G=0x26D6A6, clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+scene.add(new THREE.HemisphereLight(0xcfd4ff,0x0B1020,1.1));
+const sun=new THREE.DirectionalLight(0xffffff,1.2);sun.position.set(3,5,7);scene.add(sun);
+const first=s=>CUES.find(q=>q[2]===s)[0];
+const S=[0,1,2,3,4,5].map(first);          // stage start times
+const beam=(a,b,color,r=.03)=>{const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8}));
+  m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.clone().normalize());return m};
+const dot=(color,s=.09)=>new THREE.Mesh(new THREE.SphereGeometry(s,12,8),new THREE.MeshBasicMaterial({color}));
+// star field
+{const R=rng(7),n=260,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(R()-.5)*30;p[i*3+1]=-R()*58+4;p[i*3+2]=-6-R()*20}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x8B83FF,size:.06})))}
+
+// ---- stage 0: isolated windows
+const names=['APP','APP','APP','APP','APP','APP'];
+const iso=[[-1.1,3.3],[1.1,2.6],[-1.2,1.6],[1.1,.8],[-.7,.1],[.7,-.7]].map(([x,y],i)=>{const w=WIN.build(THREE,{title:names[i],color:'#8B83FF',w:1.4,h:.95});
+  w.group.position.set(x,Y(0)+y,(i%3-1)*.5);w.group.rotation.y=(i%2?-.35:.35);scene.add(w.group);return {w,x,y,z:(i%3-1)*.5,i}});
+// ---- stage 1: windows connect to hub
+const hub1=HUB.build(THREE,{radius:.9,nodes:6,spin:.5});hub1.group.position.set(0,Y(1)+1.6,0);scene.add(hub1.group);
+const ring1=[30,90,150,210,270,330].map((d,i)=>{const a=d*Math.PI/180,x=Math.cos(a)*1.25,y=1.6+Math.sin(a)*2.0;
+  const w=WIN.build(THREE,{title:'APP',color:i%2?'#26D6A6':'#8B83FF',w:1.2,h:.8});w.group.position.set(x,Y(1)+y,0);scene.add(w.group);
+  const A=new THREE.Vector3(x,Y(1)+y,0),B=new THREE.Vector3(0,Y(1)+1.6,0),b=beam(A,B,i%2?G:V);scene.add(b);const p=dot(i%2?G:V);scene.add(p);return{w,b,p,A,B}});
+// ---- stage 2: logo hub
+const hub2=HUB.build(THREE,{radius:1.6,nodes:6,spin:.4});hub2.group.position.set(0,Y(2)+1.6,0);scene.add(hub2.group);
+// ---- stage 3: architecture stack
+const stack=[['AI AGENT',3.0,V],['WAT CONNECT',1.85,0xF4F5FA],['33 BUILT-IN TOOLS',.7,G],['YOUR SYSTEM',-.45,0x4aa8ff]].map(([n,y,c])=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(3.3,.6,1),new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.35,roughness:.4,metalness:.3}));m.position.set(0,Y(3)+y,0);scene.add(m);
+  const L=LABEL.build(THREE,n,{color:'#'+new THREE.Color(c).getHexString(),width:3.1});L.sprite.position.set(0,Y(3)+y,.8);scene.add(L.sprite);return{m,L,y}});
+const flow=[0,1,2].map(i=>{const A=new THREE.Vector3(0,Y(3)+stack[i].y-.3,0),B=new THREE.Vector3(0,Y(3)+stack[i+1].y+.3,0);scene.add(beam(A,B,V,.04));
+  return [0,1].map(k=>{const p=dot(G,.1);scene.add(p);return{p,A,B,k}})}).flat();
+const chipNames=['tools/list','memory_save','job_start','exec'];
+const chips=chipNames.map(n=>{const L=LABEL.build(THREE,n,{color:'#26D6A6',font:'bold 60px monospace',width:2.2});L.sprite.position.set(0,Y(3)-1.25,1);L.sprite.visible=false;scene.add(L.sprite);return L});
+// ---- stage 4: branch graph
+const C=[[0,3.2],[0,2.3],[0,1.4],[0,.5],[0,-.4]].map(([x,y])=>new THREE.Vector3(-1.2+x,Y(4)+y,0));
+const br=[new THREE.Vector3(-.5,Y(4)+2.3,0),new THREE.Vector3(-.5,Y(4)+1.0,0)];
+const gr=new THREE.Group();scene.add(gr);
+for(let i=0;i<4;i++)gr.add(beam(C[i],C[i+1],V,.035));
+gr.add(beam(C[1],br[0],G,.03),beam(br[0],br[1],G,.03),beam(br[1],C[3],G,.03));
+const commits=[...C,...br].map((p,i)=>{const d=dot(i>=5?G:0xF4F5FA,.17);d.position.copy(p);gr.add(d);return d});
+const pill4=[['FREE TO USE','#26D6A6',2.9],['SELF-HOSTED','#8B83FF',1.7],['AGPL-3.0','#F4F5FA',.5]].map(([n,c,y])=>{const L=LABEL.build(THREE,n,{color:c,width:2.3});L.sprite.position.set(.85,Y(4)+y,1);scene.add(L.sprite);return L});
+// ---- stage 5: final hub + converging lines
+const hub5=HUB.build(THREE,{radius:1.5,nodes:6,spin:.3});hub5.group.position.set(0,Y(5)+1.6,0);hub5.group.scale.setScalar(1);scene.add(hub5.group);
+const R5=rng(11),conv=Array.from({length:40},()=>{const a=R5()*6.283,r=3+R5()*2.5,p=dot(R5()>.5?G:V,.07);scene.add(p);return{p,a,r,u:R5(),y:(R5()-.5)*5}});
+
+// ---- host
+const nova=NOVA.build(THREE);
+nova.group.scale.setScalar(.82);nova.group.position.set(-1.12,-3.05,-8.6);nova.group.rotation.y=.32;camera.add(nova.group);
+
+// ---- timelines
+const path=[[0,[0]]];for(let s=1;s<6;s++)path.push([S[s]-.5,[Y(s-1)]],[S[s]+.7,[Y(s)]]);path.push([DURATION,[Y(5)]]);
+const last=CUES.length-1;
+const ptKeys=[];CUES.forEach((q,i)=>{if(i===0)return;const y=Y(q[2])+1.6;ptKeys.push([q[0],[0,y,0]],[q[1]-.05,[0,y,0]]);});
+const pointAmt=[[0,0],[CUES[1][0]-.1,0],[CUES[1][0]+.35,1],[CUES[last][0]-.05,1],[CUES[last][0]+.3,0],[DURATION,0]];
+const waveAmt=[[0,0],[.3,1],[CUES[1][0]-.1,1],[CUES[1][0]+.2,0],[CUES[last][0]+.2,0],[CUES[last][0]+.7,1],[DURATION,1]];
+const wowAmt=[[0,0],[S[2]-.2,0],[S[2]+.4,.6],[S[3],.1],[CUES[last][0]+.5,.7],[DURATION,.5]];
+const thinkAmt=[[0,0],[S[0]+3,0],[S[0]+3.4,.7],[CUES[1][0]-.1,.7],[CUES[1][0]+.3,0],[DURATION,0]];
+const smileAmt=[[0,.9],[CUES[1][0],.5],[S[2],.9],[CUES[last][0]-.1,.5],[CUES[last][0]+.4,1],[DURATION,1]];
+const bounceAmt=[[0,0],[CUES[last][0],0],[CUES[last][0]+.3,1],[DURATION-.3,1],[DURATION,.4]];
+
+const T=document.getElementById('t'),c=document.getElementById('c');
+const camPos=new THREE.Vector3(),tgt=new THREE.Vector3(),lk=new THREE.Vector3();
+const titleAt=t=>t<S[1]-.3?['YOUR AI CAN DO MORE.']:t<S[2]-.3?['ONE CONNECTION.']:t<S[3]-.3?['WAT CONNECT','ONE CONNECTION. EVERY POSSIBILITY.']:
+  t<S[4]-.3?['ONE INTERFACE FOR YOUR TOOLS']:t<S[5]-.3?['FREE TO USE','SELF-HOSTED','AGPL-3.0']:['WAT CONNECT','ONE CONNECTION. EVERY POSSIBILITY.','A PRODUCT BY WE ARE TIRED.'];
+function update(t){
+ const [y]=keys(path,t,ease.inOutSine);
+ camera.position.set(Math.sin(t*.35)*.9,y+1.5,11);camera.lookAt(0,y+1.4,0);camera.updateMatrixWorld(true);
+ // stage 0
+ iso.forEach(({w,x,y:yy,z,i})=>{w.group.position.set(x+Math.sin(t*.6+i)*.12,Y(0)+yy+Math.sin(t*.8+i*2)*.15,z);w.setLit(.05)});
+ // stage 1
+ hub1.update(t,{spokes:0,pulse:clamp((t-S[1])*2,0,1)*.0});
+ hub1.group.scale.setScalar(clamp((t-S[1]+.6)*1.5)); 
+ ring1.forEach((o,i)=>{const k=clamp((t-S[1]-.5-i*.45)/.7);o.w.setLit(k);o.b.visible=k>0;o.b.scale.set(1,k,1);o.b.position.copy(o.A).lerp(o.B,.5);
+   o.b.position.copy(o.A).lerp(o.B,.5*k).add(o.A.clone().lerp(o.B,0).multiplyScalar(0));
+   o.p.visible=k>.99;o.p.position.copy(o.A).lerp(o.B,((t*.5+i*.17)%1))});
+ // stage 2
+ hub2.update(t,{spokes:clamp((t-S[2])/1.2),pulse:Math.max(0,1-(t-S[2])*1.2)*clamp((t-S[2]+.3)*3)});
+ hub2.group.rotation.y=Math.sin(t*.5)*.6;hub2.group.scale.setScalar(clamp((t-S[2]+.8)*1.6,.01,1));
+ // stage 3
+ stack.forEach((o,i)=>{o.L.show(t,S[3]+.2+i*.7)});
+ flow.forEach(({p,A,B,k})=>{p.position.copy(A).lerp(B,(t*.6+k*.5)%1);p.visible=t>S[3]+2.8});
+ const ci=Math.floor((t-S[3]-4.2)/1.5);chips.forEach((L,i)=>{const on=t>S[3]+4.2&&((ci%4)+4)%4===i&&t<S[4]-.3;L.sprite.visible=on;if(on)L.show(t,S[3]+4.2+ci*1.5,.3)});
+ // stage 4
+ commits.forEach((d,i)=>{d.visible=t>S[4]+.2+i*.25;});gr.rotation.y=Math.sin(t*.7)*.35;
+ pill4.forEach((L,i)=>L.show(t,S[4]+.6+i*1.6));
+ // stage 5
+ hub5.update(t,{spokes:1,pulse:clamp((t-S[5]-1.5)*.5)*.6});hub5.group.rotation.y=Math.sin(t*.4)*.4;
+ conv.forEach(o=>{const f=(o.u+t*.22)%1,r=o.r*(1-f);o.p.position.set(Math.cos(o.a+t*.3)*r,Y(5)+1.6+o.y*(1-f),Math.sin(o.a+t*.3)*r*.6);o.p.visible=t>S[5]-.5});
+ // Nova
+ const q=CUES.find(q=>t>=q[0]&&t<q[1]);
+ const A=audio(t).rms, talk=A>0?Math.min(1,A*7):(q&&t<q[1]-.3?1:0);
+ const pt=keys(ptKeys,t,ease.inOutCubic),pa=keys(pointAmt,t,ease.inOutSine);
+ tgt.set(pt[0],pt[1],pt[2]);camera.getWorldPosition(camPos);lk.copy(camPos).lerp(tgt,Math.min(1,pa*1.2));
+ nova.update(t,{talk,smile:keys(smileAmt,t),wow:keys(wowAmt,t),think:keys(thinkAmt,t),point:pa,pointAt:tgt,hand:'R',wave:keys(waveAmt,t),look:lk,bounce:keys(bounceAmt,t)});
+ const L=titleAt(t);T.innerHTML=L.map((s,i)=>'<div class="'+'abc'[Math.min(i,2)]+'">'+s+'</div>').join('');
+ if(t<.15)T.innerHTML='<div class="a">YOUR AI CAN DO MORE.</div>';
+ c.innerHTML=SUBS&&q?'<span>'+q[3]+'</span>':'';
+}
+installTimeline({duration:DURATION,update,render:stage.render});
+</script>

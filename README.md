@@ -11,6 +11,10 @@ It runs today on Android (Termux) and is written in Rust. License: **GNU AGPL-3.
 
 > The Cargo package and binary are still named `termux-rust-mcp` so existing scripts keep working.
 
+## Launch video
+
+[Watch the 58-second launch video](assets/video/wat-connect-launch.mp4) (720x1280, with captions in `assets/video/wat-connect-launch.srt`). Storyboard: [assets/video/storyboard.md](assets/video/storyboard.md). The video is an illustration of the architecture; application windows are generic placeholders. Editable source: [assets/3d/source-project](assets/3d/source-project).
+
 ## Why WAT Connect exists
 
 Connecting an AI to the tools you already use is still harder than it should be. WAT Connect is a small, auditable server you run yourself: no accounts, no hosted service, no fees. You decide what the agent can reach.
