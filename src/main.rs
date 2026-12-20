@@ -91,7 +91,7 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .unwrap_or_else(|e| panic!("Cannot bind to 127.0.0.1:{port}: {e}"));
-    println!("Termux Rust MCP 3.1 listening on 127.0.0.1:{port} (/mcp with Bearer, or /mcp/<token>; dashboard at /dash/<token>)");
+    println!("WAT Connect {} listening on 127.0.0.1:{port} (/mcp with Bearer, or /mcp/<token>; dashboard at /dash/<token>)", env!("CARGO_PKG_VERSION"));
     println!("Workspace: {}", state.workspace.display());
     println!("Database:  {}", db_path.display());
     println!("Shell tool: {}", if state.allow_shell { "ENABLED" } else { "disabled" });
@@ -154,7 +154,7 @@ async fn process(state: &AppState, authed: bool, method: Method, body: Bytes) ->
             Ok(json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "termux-rust-mcp", "version": "3.1.0" },
+                "serverInfo": { "name": "termux-rust-mcp", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": INSTRUCTIONS
             }))
         }
@@ -214,7 +214,7 @@ fn status_json(state: &AppState) -> Result<Value, (i64, String)> {
         .unwrap_or_default();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     dash["server"] = json!({
-        "version": "3.1.0",
+        "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
         "started": state.started,
         "uptime_secs": now.saturating_sub(state.started),

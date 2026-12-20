@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="WAT Connect">
+  <rect width="256" height="256" rx="56" fill="#0B1020"/>
+  <g stroke="#8B83FF" stroke-width="6" stroke-linecap="round" fill="none">
+    <line x1="128" y1="128" x2="128" y2="52"/><line x1="128" y1="128" x2="194" y2="90"/>
+    <line x1="128" y1="128" x2="194" y2="166"/><line x1="128" y1="128" x2="128" y2="204"/>
+    <line x1="128" y1="128" x2="62" y2="166"/><line x1="128" y1="128" x2="62" y2="90"/>
+  </g>
+  <g fill="#26D6A6"><circle cx="128" cy="52" r="11"/><circle cx="194" cy="90" r="11"/><circle cx="194" cy="166" r="11"/>
+  <circle cx="128" cy="204" r="11"/><circle cx="62" cy="166" r="11"/><circle cx="62" cy="90" r="11"/></g>
+  <circle cx="128" cy="128" r="26" fill="#8B83FF"/><circle cx="128" cy="128" r="12" fill="#F4F5FA"/>
+</svg>
